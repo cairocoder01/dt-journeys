@@ -248,6 +248,36 @@ class Dt_Journeys {
                 ];
             }
 
+            $presets       = [];
+            $presets_dir   = trailingslashit( plugin_dir_path( __FILE__ ) ) . 'presets/';
+            $manifest_path = $presets_dir . 'manifest.json';
+
+            if ( file_exists( $manifest_path ) ) {
+                $manifest = json_decode( file_get_contents( $manifest_path ), true );
+
+                if ( ! empty( $manifest['presets'] ) && is_array( $manifest['presets'] ) ) {
+                    foreach ( $manifest['presets'] as $entry ) {
+                        if ( empty( $entry['file'] ) || 0 !== validate_file( $entry['file'] ) ) {
+                            continue;
+                        }
+
+                        $file_path = $presets_dir . ltrim( $entry['file'], '/' );
+                        if ( ! file_exists( $file_path ) ) {
+                            continue;
+                        }
+
+                        $preset_data = json_decode( file_get_contents( $file_path ), true );
+                        if ( is_array( $preset_data ) && ! empty( $preset_data['name'] ) ) {
+                            $preset_data['id']               = $preset_data['id'] ?? ( $entry['id'] ?? '' );
+                            $preset_data['journey_order']    = $preset_data['journey_order'] ?? ( $entry['journey_order'] ?? 0 );
+                            $preset_data['journey_category'] = $preset_data['journey_category'] ?? ( ! empty( $entry['category'] ) ? [ $entry['category'] ] : [] );
+
+                            $presets[] = $preset_data;
+                        }
+                    }
+                }
+            }
+
             wp_localize_script( 'journeys_table', 'journeys_table', [
                 'translations' => [
                     'go' => __( 'Go', 'disciple_tools' ),
@@ -255,15 +285,16 @@ class Dt_Journeys {
                     'journeys' => __( 'Journeys', 'disciple_tools' ),
                     'showing_x_of_y' => __( 'Showing %1$s of %2$s', 'disciple_tools' ),
                     'create_journey' => __( 'New Journey', 'disciple_tools' ),
-                    'import_journey' => __( 'Import Preset', 'disciple_tools' ),
+                    'import_preset' => __( 'Import Preset', 'disciple_tools' ),
                     'no_journeys' => __( 'No Journeys created', 'disciple_tools' ),
                     'no_journeys_desc' => __( 'Build one from scratch or import a starter preset (Seeker Path, T4T, Zúme...)', 'disciple_tools' ),
                     'delete_journey' => __( 'Delete Journey?', 'disciple_tools' ),
                     'delete_confirmation' => __( 'Are you sure you want to delete this journey? All of its stages will also be deleted.', 'disciple_tools' ),
-                    'cancel' => __( 'Cancel', 'disciple_tools' ),
+                    'confirm' => __( 'Confirm', 'disciple_tools' ),
                     'delete' => __( 'Delete', 'disciple_tools' ),
                     'upload_message' => __( 'Select and upload a file.', 'disciple_tools' ),
                     'invalid_json' => __( 'JSON invalid. Please select a valid JSON file.', 'disciple_tools' ),
+                    'upload_json' => __( 'Upload Your Own', 'disciple_tools' ),
                     'import_failed' => __( 'Failed to import journey data.', 'disciple_tools' ),
                     'import_journeys' => __( 'Import Journeys', 'disciple_tools' ),
                 ],
@@ -272,6 +303,7 @@ class Dt_Journeys {
                 'base_url' => trailingslashit( site_url( '/admin/journeys/' ) ),
                 'role_options' => $role_labels,
                 'category_options' => $category_labels,
+                'presets' => $presets,
             ] );
         }
         if ( get_query_var( 'dt_journey' ) ) {
