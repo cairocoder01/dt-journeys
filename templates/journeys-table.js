@@ -204,7 +204,7 @@ export class JourneysTable extends LitElement {
 
     if (!this.import_data) {
       if (this.import_tab === 'preset') {
-        this.error_message = this.translations.select_preset || 'Please select a preset to import.';
+        this.error_message = this.translations.select_preset;
       } else {
         const uploader = this.shadowRoot?.querySelector('#json-upload');
         this.error_message = uploader?.error || this.translations.upload_message;
@@ -222,10 +222,6 @@ export class JourneysTable extends LitElement {
       if (response && response.ok) {
         window.location.reload();
       } else {
-        this.error_message = this.translations.import_failed;
-        if (this.import_tab === 'upload') {
-          this.set_error(this.error_message);
-        }
         this.importing = false;
       }
     } catch (error) {
@@ -264,21 +260,23 @@ export class JourneysTable extends LitElement {
 
   async save_journey(journeyData) {
 
-    const payload = {
-      ...journeyData,
-      stages: journeyData.stages.map((stage) => {
+    const stage_data = journeyData.stages ? journeyData.stages.map((stage) => {
 
             return {
               ...stage,
-              links: stage.links
+              links: stage.links ? stage.links
                 .map((link) => {
                   return {
                     value: link || '',
                     type: 'resource',
                   };
-              })
+              }) : [],
             };
-          })
+          }) : [];
+
+    const payload = {
+      ...journeyData,
+      stages: stage_data
     };
 
     try {
@@ -295,6 +293,8 @@ export class JourneysTable extends LitElement {
           let result = await response.json();
 
           console.error(result.message || 'Failed to save journey', 'journey-detail-error');
+          this.error_message = `${this.translations.import_failed}: ${result.message}`;
+          this.set_error(this.error_message);
         }
 
         return response;
@@ -635,12 +635,12 @@ export class JourneysTable extends LitElement {
                           ?disabled="${this.importing}"
                           @click="${(e) => this.selectPreset(e, preset)}"
                         >
-                          ${this.translations.confirm}
+                          ${this.translations.import}
                         </button>
                       </li>
                     `;
                   })
-                : html`<li>${this.translations.no_journeys || 'No preset journeys available.'}</li>`
+                : html`<li>${this.translations.no_preset_journeys || 'No preset journeys available.'}</li>`
               }
             </ul>
 
@@ -666,9 +666,9 @@ export class JourneysTable extends LitElement {
             ${this.import_tab === 'upload' && this.import_data ? html`
               <div id="file-content">
                 <h2 class="preview-title">${this.import_data['name']}</h2>
-                <div class="preview-stages">Stages: ${this.import_data['stages'].length}</div>
-                <p>${this.import_data['description']}</p>
-                <div>Categories: ${this.import_data['journey_category'].join(', ')}</div>
+                ${this.import_data['stages'] ? html `<div class="preview-stages">${this.translations.stages}: ${this.import_data['stages'].length}</div>` : ''}
+                ${this.import_data['description'] ? html `<p>${this.import_data['description']}</p>` : ''}
+                ${this.import_data['journey_category'] ? html `<div>${this.translations.categories}: ${this.import_data['journey_category'].join(', ')}</div>` : ''}
               </div>
             ` : ''}
           </div>
