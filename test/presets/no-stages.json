@@ -1,0 +1,14 @@
+{
+  "id": "waha-foundations-1-en",
+  "name": "Foundations 1: From Creation to the Birth of Jesus",
+  "language": "en",
+  "journey_category": ["Waha", "Foundations"],
+  "journey_order": 1,
+  "is_sequential": true,
+  "display_type": "timeline",
+  "description": "Start your journey toward discovering God by learning how He created the universe and everything in it. Find out how God began His relationship with mankind and what went wrong early on. These lessons give an overview of God's loving character and our need for forgiveness.",
+  "source": {
+    "name": "Waha Story Set",
+    "url": "https://web.waha.app/eng/01.001"
+  }
+}
