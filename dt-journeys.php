@@ -300,6 +300,11 @@ class Dt_Journeys {
                     'import_failed' => __( 'Failed to import journey data', 'disciple_tools' ),
                     'import_journeys' => __( 'Import Journeys', 'disciple_tools' ),
                     'select_preset' => __( 'Please select a preset to import.', 'disciple_tools' ),
+                    'invalid_journey_shape' => __( 'The file does not contain a valid journey.', 'disciple_tools' ),
+                    'missing_name' => __( 'The file is missing the required name field.', 'disciple_tools' ),
+                    /* translators: %s: name of a field in the imported JSON file */
+                    'invalid_list_field' => __( 'The %s field must be a list.', 'disciple_tools' ),
+                    'invalid_stage' => __( 'Each stage must be an object.', 'disciple_tools' ),
                     'stages' => __( 'Stages', 'disciple_tools' ),
                     'categories' => __( 'Categories', 'disciple_tools' ),
                 ],

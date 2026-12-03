@@ -18,7 +18,6 @@ export class JourneysTable extends LitElement {
     error_message: { type: String, state: true },
     importing: { type: Boolean, state: true },
     import_tab: { type: String, state: true },
-    selected_preset_id: { type: String, state: true },
   };
 
   constructor() {
@@ -31,11 +30,9 @@ export class JourneysTable extends LitElement {
     this.expanded_list = {};
     this.searchTimeout = null;
     this.deleting_id = null;
-    this.has_file = false;
     this.error_message = '';
     this.importing = false;
     this.import_tab = 'preset';
-    this.selected_preset_id = null;
     this.presets = window.journeys_table.presets || [];
 
     // Grabs the translations we localized in the PHP file
@@ -188,7 +185,6 @@ export class JourneysTable extends LitElement {
     }
 
     this.import_data = null;
-    this.selected_preset_id = null;
     this.import_tab = 'preset';
     this.error_message = '';
     this.set_error('');
@@ -213,6 +209,13 @@ export class JourneysTable extends LitElement {
       return;
     }
 
+    const validation_error = this.validate_import_data(this.import_data);
+    if (validation_error) {
+      this.error_message = validation_error;
+      this.set_error(validation_error);
+      return;
+    }
+
     this.error_message = '';
     this.set_error('');
     this.importing = true;
@@ -222,6 +225,12 @@ export class JourneysTable extends LitElement {
       if (response && response.ok) {
         window.location.reload();
       } else {
+        // save_journey sets a specific message when the server returns one;
+        // fall back for network errors or unparseable responses.
+        if (!this.error_message) {
+          this.error_message = this.translations.import_failed;
+          this.set_error(this.error_message);
+        }
         this.importing = false;
       }
     } catch (error) {
@@ -239,7 +248,6 @@ export class JourneysTable extends LitElement {
 
     this.import_tab = tab;
     this.import_data = null;
-    this.selected_preset_id = null;
     this.error_message = '';
     this.set_error('');
 
@@ -249,9 +257,38 @@ export class JourneysTable extends LitElement {
     }
   }
 
+  /**
+   * Validates the minimal shape of a journey to import.
+   * Returns a translated error message, or an empty string if valid.
+   */
+  validate_import_data(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return this.translations.invalid_journey_shape;
+    }
+    if (typeof data.name !== 'string' || !data.name.trim()) {
+      return this.translations.missing_name;
+    }
+    if (data.journey_category !== undefined && !Array.isArray(data.journey_category)) {
+      return this.translations.invalid_list_field.replace('%s', 'journey_category');
+    }
+    if (data.stages !== undefined) {
+      if (!Array.isArray(data.stages)) {
+        return this.translations.invalid_list_field.replace('%s', 'stages');
+      }
+      for (const stage of data.stages) {
+        if (!stage || typeof stage !== 'object' || Array.isArray(stage)) {
+          return this.translations.invalid_stage;
+        }
+        if (stage.links !== undefined && !Array.isArray(stage.links)) {
+          return this.translations.invalid_list_field.replace('%s', 'links');
+        }
+      }
+    }
+    return '';
+  }
+
   selectPreset(e, preset) {
     e.stopPropagation();
-    this.selected_preset_id = preset.id;
     this.import_data = preset;
     this.error_message = '';
     this.set_error('');
@@ -260,11 +297,11 @@ export class JourneysTable extends LitElement {
 
   async save_journey(journeyData) {
 
-    const stage_data = journeyData.stages ? journeyData.stages.map((stage) => {
+    const stage_data = Array.isArray(journeyData.stages) ? journeyData.stages.map((stage) => {
 
             return {
               ...stage,
-              links: stage.links ? stage.links
+              links: Array.isArray(stage.links) ? stage.links
                 .map((link) => {
                   return {
                     value: link || '',
@@ -290,10 +327,10 @@ export class JourneysTable extends LitElement {
         });
 
         if (!response.ok) {
-          let result = await response.json();
-
-          console.error(result.message || 'Failed to save journey', 'journey-detail-error');
-          this.error_message = `${this.translations.import_failed}: ${result.message}`;
+          const result = await response.json().catch(() => ({}));
+          this.error_message = result.message
+            ? `${this.translations.import_failed}: ${result.message}`
+            : this.translations.import_failed;
           this.set_error(this.error_message);
         }
 
@@ -324,6 +361,14 @@ export class JourneysTable extends LitElement {
       this.import_data = null;
       this.error_message = this.translations.invalid_json;
       this.set_error(this.error_message);
+      return;
+    }
+
+    const validation_error = this.validate_import_data(this.import_data);
+    if (validation_error) {
+      this.import_data = null;
+      this.error_message = validation_error;
+      this.set_error(validation_error);
     }
   }
 
@@ -666,9 +711,9 @@ export class JourneysTable extends LitElement {
             ${this.import_tab === 'upload' && this.import_data ? html`
               <div id="file-content">
                 <h2 class="preview-title">${this.import_data['name']}</h2>
-                ${this.import_data['stages'] ? html `<div class="preview-stages">${this.translations.stages}: ${this.import_data['stages'].length}</div>` : ''}
+                ${Array.isArray(this.import_data['stages']) ? html `<div class="preview-stages">${this.translations.stages}: ${this.import_data['stages'].length}</div>` : ''}
                 ${this.import_data['description'] ? html `<p>${this.import_data['description']}</p>` : ''}
-                ${this.import_data['journey_category'] ? html `<div>${this.translations.categories}: ${this.import_data['journey_category'].join(', ')}</div>` : ''}
+                ${Array.isArray(this.import_data['journey_category']) ? html `<div>${this.translations.categories}: ${this.import_data['journey_category'].join(', ')}</div>` : ''}
               </div>
             ` : ''}
           </div>
