@@ -14,6 +14,11 @@ export class JourneysTable extends LitElement {
     search_filter: { type: Object, state: true },
     expanded_list: { type: Object, state: true },
     deleting_id: { type: Number, state: true },
+    import_data: { type: Object, state: true },
+    error_message: { type: String, state: true },
+    importing: { type: Boolean, state: true },
+    import_tab: { type: String, state: true },
+    selected_preset_id: { type: String, state: true },
   };
 
   constructor() {
@@ -26,6 +31,12 @@ export class JourneysTable extends LitElement {
     this.expanded_list = {};
     this.searchTimeout = null;
     this.deleting_id = null;
+    this.has_file = false;
+    this.error_message = '';
+    this.importing = false;
+    this.import_tab = 'preset';
+    this.selected_preset_id = null;
+    this.presets = window.journeys_table.presets || [];
 
     // Grabs the translations we localized in the PHP file
     this.translations = window.SHAREDFUNCTIONS.escapeObject(
@@ -142,12 +153,178 @@ export class JourneysTable extends LitElement {
     return orderedFields;
   }
 
+  set_error(error) {
+    const el = this.shadowRoot?.querySelector('#json-upload');
+    if (el) {
+      if (error) {
+        el.setAttribute('error', error);
+      } else {
+        el.removeAttribute('error');
+      }
+    }
+  }
+
   run_create() {
     window.location.href = window.journeys_table.base_url + 'new/';
   }
 
-  run_import() {
-    console.log("Importing Journey");
+  run_import(e) {
+    e.stopPropagation();
+    const dialog = this.shadowRoot.querySelector('#import-dialog');
+    if (dialog) {
+      dialog.dispatchEvent(new Event('open'));
+    }
+
+  }
+
+  cancelImport(e) {
+    if (e?.type !== 'close') {
+      if (e) e.stopPropagation();
+      const dialog = this.shadowRoot.querySelector('#import-dialog');
+      if (dialog) {
+        dialog.dispatchEvent(new Event('close'));
+      }
+      return;
+    }
+
+    this.import_data = null;
+    this.selected_preset_id = null;
+    this.import_tab = 'preset';
+    this.error_message = '';
+    this.set_error('');
+
+    const uploader = this.shadowRoot?.querySelector('#json-upload');
+    if (uploader) {
+      uploader.value = null;
+    }
+  }
+
+  async confirmImport(e) {
+    e.stopPropagation();
+
+    if (!this.import_data) {
+      if (this.import_tab === 'preset') {
+        this.error_message = this.translations.select_preset;
+      } else {
+        const uploader = this.shadowRoot?.querySelector('#json-upload');
+        this.error_message = uploader?.error || this.translations.upload_message;
+        this.set_error(this.error_message);
+      }
+      return;
+    }
+
+    this.error_message = '';
+    this.set_error('');
+    this.importing = true;
+
+    try {
+      const response = await this.save_journey(this.import_data);
+      if (response && response.ok) {
+        window.location.reload();
+      } else {
+        this.importing = false;
+      }
+    } catch (error) {
+      console.error('Import error:', error);
+      this.error_message = this.translations.import_failed;
+      if (this.import_tab === 'upload') {
+        this.set_error(this.error_message);
+      }
+      this.importing = false;
+    }
+  }
+
+  switchImportTab(tab) {
+    if (this.import_tab === tab) return;
+
+    this.import_tab = tab;
+    this.import_data = null;
+    this.selected_preset_id = null;
+    this.error_message = '';
+    this.set_error('');
+
+    const uploader = this.shadowRoot?.querySelector('#json-upload');
+    if (uploader) {
+      uploader.value = null;
+    }
+  }
+
+  selectPreset(e, preset) {
+    e.stopPropagation();
+    this.selected_preset_id = preset.id;
+    this.import_data = preset;
+    this.error_message = '';
+    this.set_error('');
+    this.confirmImport(e);
+  }
+
+  async save_journey(journeyData) {
+
+    const stage_data = journeyData.stages ? journeyData.stages.map((stage) => {
+
+            return {
+              ...stage,
+              links: stage.links ? stage.links
+                .map((link) => {
+                  return {
+                    value: link || '',
+                    type: 'resource',
+                  };
+              }) : [],
+            };
+          }) : [];
+
+    const payload = {
+      ...journeyData,
+      stages: stage_data
+    };
+
+    try {
+        let response = await fetch(window.journeys_table.rest_endpoint + `journeys`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-WP-Nonce': window.wpApiShare.nonce,
+            },
+            body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          let result = await response.json();
+
+          console.error(result.message || 'Failed to save journey', 'journey-detail-error');
+          this.error_message = `${this.translations.import_failed}: ${result.message}`;
+          this.set_error(this.error_message);
+        }
+
+        return response;
+    } catch (error) {
+        console.error("Create Journey Error:", error);
+        return null;
+    }
+  }
+
+  async handleFileChange() {
+    this.error_message = '';
+    this.set_error('');
+    const uploader = this.shadowRoot.querySelector('#json-upload');
+    const files = uploader?.getPendingFilesForUpload() || [];
+    const file = files[0];
+
+    if (!file) {
+      this.import_data = null;
+      return;
+    }
+
+    try {
+      const textContent = await file.text();
+      this.import_data = JSON.parse(textContent);
+    } catch (error) {
+      console.error('Failed to parse JSON', error);
+      this.import_data = null;
+      this.error_message = this.translations.invalid_json;
+      this.set_error(this.error_message);
+    }
   }
 
   run_edit(e, journey_id) {
@@ -213,6 +390,7 @@ export class JourneysTable extends LitElement {
     if (e.target.nodeName === 'DIALOG') {
       e.stopPropagation();
       this.cancelDelete();
+      this.cancelImport();
     }
   }
 
@@ -246,26 +424,31 @@ export class JourneysTable extends LitElement {
       }
     }
 
+    let noJourneys = !this.loading && !this.search && !hasFilters && this.journeys.length === 0;
+
     return html`
         <div id="title-row">
             <h2 class="journey-header">
               ${this.translations.journeys}
-              ${statusContent}
+              ${noJourneys ? '' : statusContent}
             </h2>
+            ${noJourneys
+              ? ''
+              : html`
             <div id="create-button">
-              <button class="button" @click="${this.run_create}">
-                  ${this.translations.create_journey}
-              </button>
+            <button class="button button-import" @click="${this.run_import}">${this.translations.import_journeys}</button>
+              <button class="button" @click="${this.run_create}">${this.translations.create_journey}</button>
             </div>
+            ` }
         </div>
-        ${!this.loading && !this.search && !hasFilters && this.journeys.length === 0
+        ${noJourneys
           ? html`
               <div id="no-journeys-text" class="no-journeys-text">
                 <span>${this.translations.no_journeys}</span>
                 <span>${this.translations.no_journeys_desc}</span>
                 <div class="button-container">
                   <button class="button" @click="${this.run_create}">${this.translations.create_journey}</button>
-                  <button class="button button-import" @click="${this.run_import}">${this.translations.import_journey}</button>
+                  <button class="button button-import" @click="${this.run_import}">${this.translations.import_journeys}</button>
                 </div>
             </div>
             `
@@ -402,6 +585,7 @@ export class JourneysTable extends LitElement {
           @click="${this.handleBackdropClick}"
           closebutton
           submitbutton
+          hideHeader
         >
           <div slot="content" class="dialog-content">
             ${this.translations.delete_confirmation}
@@ -411,13 +595,109 @@ export class JourneysTable extends LitElement {
           </button>
         </dt-modal>
         `
-      }
+        }
+        <dt-modal 
+          id="import-dialog" 
+          class="import-dialog"
+          hideButton="true"
+          @click="${this.handleBackdropClick}"
+          @close="${this.cancelImport}"
+          closebutton
+          submitbutton
+          hideHeader
+        >
+          <div slot="content" class="dialog-content">
+            <h3 class="dialog-title">${this.translations.import_journeys}</h3>
+
+            <ul class="available-list" ?hidden="${this.import_tab !== 'preset'}">
+              ${this.presets.length > 0
+                ? this.presets.map((preset) => {
+                    const subtitle = preset.subtitle || preset.description || '';
+                    const categories = Array.isArray(preset.journey_category) ? preset.journey_category : [];
+                    return html`
+                      <li>
+                        <span class="journey-info">
+                          <span class="journey-name">${preset.name}</span>
+                          ${subtitle ? html`
+                            <span class="journey-subtitle">${subtitle}</span>
+                          ` : ''}
+                          ${categories.length > 0 ? html`
+                            <span class="journey-categories">
+                              ${categories.map((cat) => html`
+                                <span class="tag-badge">${cat?.value || cat}</span>
+                              `)}
+                            </span>
+                          ` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          class="button tiny"
+                          ?disabled="${this.importing}"
+                          @click="${(e) => this.selectPreset(e, preset)}"
+                        >
+                          ${this.translations.import}
+                        </button>
+                      </li>
+                    `;
+                  })
+                : html`<li>${this.translations.no_preset_journeys || 'No preset journeys available.'}</li>`
+              }
+            </ul>
+
+            <div ?hidden="${this.import_tab !== 'upload'}">
+              <dt-file-upload 
+                id="json-upload"
+                auto-upload="false"
+                accepted-file-types='[".json", "application/json"]'
+                max-files="1"
+                @click="${() => { this.error_message = ''; }}"
+                @drop="${() => { this.error_message = ''; }}"
+                @change="${this.handleFileChange}">
+              </dt-file-upload>
+            </div>
+
+            ${this.import_tab === 'preset' && this.error_message ? html`
+              <div class="error-container">
+                <dt-icon icon="mdi:alert-circle" class="alert"></dt-icon>
+                <span class="error-text">${this.error_message}</span>
+              </div>
+            ` : ''}
+
+            ${this.import_tab === 'upload' && this.import_data ? html`
+              <div id="file-content">
+                <h2 class="preview-title">${this.import_data['name']}</h2>
+                ${this.import_data['stages'] ? html `<div class="preview-stages">${this.translations.stages}: ${this.import_data['stages'].length}</div>` : ''}
+                ${this.import_data['description'] ? html `<p>${this.import_data['description']}</p>` : ''}
+                ${this.import_data['journey_category'] ? html `<div>${this.translations.categories}: ${this.import_data['journey_category'].join(', ')}</div>` : ''}
+              </div>
+            ` : ''}
+          </div>
+          <button
+            slot="submit-button"
+            class="button" type="button"
+            @click="${this.confirmImport}"
+            ?disabled="${Boolean(this.error_message) || this.importing}"
+            ?hidden="${this.import_tab === 'preset'}">
+            ${this.translations.confirm}
+          </button>
+          <button
+            slot="submit-button"
+            class="button button-import"
+            type="button"
+            @click="${() => this.switchImportTab('upload')}"
+            ?hidden="${this.import_tab === 'upload'}"
+          >
+            ${this.translations.upload_json}
+          </button>
+        </dt-modal>
     `;
   }
   
   static get styles() {
     return [
       css`
+        [hidden] { display: none !important; }
+
         /* Include the same exact CSS block from your journeys-table here */
         table { font-family: arial, sans-serif; border-collapse: collapse; table-layout: auto; width: 100%; }
         td, th { border-block: 1px solid #dddddd; text-align: left; padding: .5em; }
@@ -454,9 +734,15 @@ export class JourneysTable extends LitElement {
           background-color: #3f729b;
           color: #fefefe;
           margin: 0;
+          font-size: 1rem;
         }
         .button:hover {
           background-color: #2a4d6b;
+        }
+        .button.tiny {
+          font-size: 0.75rem;
+          padding: 0.45em 0.85em;
+          flex-shrink: 0;
         }
 
         .button-container {
@@ -510,8 +796,8 @@ export class JourneysTable extends LitElement {
 
         .dialog-actions {
           display: flex;
-          justify-content: flex-end;
           gap: 0.5rem;
+          padding-block-start: 1rem;
         }
 
         .button-delete {
@@ -543,6 +829,84 @@ export class JourneysTable extends LitElement {
             background-color: #3f729b;
             color: white;
           }
+        }
+
+        .error-container {
+          display: flex;
+          align-items: center;
+          margin-top: 1rem;
+          max-width: 100%;
+          overflow: hidden;
+          font-family: var(--font-family);
+          font-size: 0.875rem;
+          font-weight: 300;
+          line-height: 1.2;
+          padding: 0.35rem 0.5rem;
+          gap: 0.5rem;
+
+          border: solid 1px var(--color-alert);
+          background-color: var(--color-alert-container);
+          color: var(--color-on-alert-container);
+        }
+
+        .error-container .error-text {
+          flex: 1;
+          min-width: 0;
+          overflow-wrap: break-word;
+          word-wrap: break-word;
+          word-break: break-word;
+        }
+        
+        .preview-title {
+          margin-block-end: 0;
+        }
+
+        .preview-stages {
+          font-style: italic;
+        }
+
+        .tag-badge {
+          display: inline-block;
+          border: 1px solid var(--border-color, #cecece);
+          background: var(--surface-1, #fefefe);
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 0.78em;
+          color: var(--gray-0, #666);
+        }
+
+        .available-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          max-height: 280px;
+          overflow-y: auto;
+        }
+
+        .available-list li {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          padding: 8px 0;
+          border-bottom: 1px solid var(--surface-2, #f5f5f5);
+        }
+
+        .available-list .journey-info {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+
+        .available-list .journey-subtitle {
+          font-size: 0.8em;
+          color: var(--medium-text-color, #666);
+        }
+
+        .available-list .journey-categories {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 4px;
         }
       `,
     ];
