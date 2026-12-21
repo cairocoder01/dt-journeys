@@ -49,60 +49,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 renderStageLoadingIcon(draggedStageId);
 
-                const items = el.querySelectorAll('li');
-                const stageOrder = [];
+                const el = document.getElementById('stage-list');
+                const updatedRows = refreshStageNumbers(el);
+                const stageOrder = updatedRows.map((item, index) => ({
+                    id: item.getAttribute('data-id'),
+                    order: index + 1,
+                }));
 
-                items.forEach((item, index) => {
-                    stageOrder.push({
-                        id: item.getAttribute('data-id'),
-                        order: index+1
-                    });
-                });
-
-                if (journey_details_js.journeyId) {
-                    const payload = {
-                        journey_id: journey_details_js.journeyId,
-                        new_order: stageOrder
-                    };
-
-                    fetch(journey_details_js.rest_endpoint + `journeys/${journey_details_js.journeyId}/reorder-stages`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-WP-Nonce': window.wpApiShare.nonce
-                        },
-                        body: JSON.stringify(payload)
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            console.log('Order updated successfully!');
-                            renderStageSavedIcon(draggedStageId);
-
-                        } else {
-                            console.log(data);
-                            console.error('Failed to update order.', data);
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Fetch error:', error);
-                    });
-                } else {
-                    if (window.stages && Array.isArray(window.stages)) {
-                        items.forEach((item, index) => {
-                            const stageId = item.getAttribute('data-id');
-                            const stage = window.stages.find(s => (s.ID == stageId || s.temp_id == stageId));
-                            
-                            if (stage) {
-                                stage.stage_order = index + 1;
-                            }
-                        });
-
-                        window.stages.sort((a, b) => (a.stage_order || 0) - (b.stage_order || 0));
-                    }
-
-                    renderStageSavedIcon(draggedStageId);
-                }
+                reorderStages(draggedStageId, stageOrder);
             }
         });
     }
@@ -136,6 +90,182 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }, true);
     }
+
+    const toggleButtons = document.querySelectorAll('.mobile-button');
+    const sliderTrack = document.getElementById('slider-track');
+
+    toggleButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const view = btn.getAttribute('data-view');
+            close_edit();
+
+            toggleButtons.forEach(function (otherBtn) {
+                otherBtn.classList.toggle('active', otherBtn === btn);
+            });
+
+            sliderTrack.classList.remove('mobile-view--details', 'mobile-view--stages');
+            sliderTrack.classList.add('mobile-view--' + view);
+        });
+    });
+
+    const editBtn = document.getElementById('sheet-edit-btn');
+    const deleteBtn = document.getElementById('sheet-delete-btn');
+    const moveUpBtn = document.getElementById('sheet-up-btn');
+    const moveDownBtn = document.getElementById('sheet-down-btn');
+
+    editBtn?.addEventListener('click', function () {
+        const id = currentStageId;
+        close_actions_menu();
+        if (id != null) {
+            edit_stage(id);
+        }
+    });
+
+    deleteBtn?.addEventListener('click', function () {
+        const id = currentStageId;
+        close_actions_menu();
+        if (id != null) {
+            delete_stage(id);
+        }
+    });
+
+    moveUpBtn?.addEventListener('click', function () {
+        const id = currentStageId;
+        close_actions_menu();
+        if (id != null) {
+            move_stage_up(id);
+        }
+    });
+
+    moveDownBtn?.addEventListener('click', function () {
+        const id = currentStageId;
+        close_actions_menu();
+        if (id != null) {
+            move_stage_down(id);
+        }
+    });
+
+    function reorderStages(activeStageId, stageOrder) {
+        if (journey_details_js.journeyId) {
+            const payload = {
+                journey_id: journey_details_js.journeyId,
+                new_order: stageOrder
+            };
+
+            fetch(journey_details_js.rest_endpoint + `journeys/${journey_details_js.journeyId}/reorder-stages`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': window.wpApiShare.nonce
+                },
+                body: JSON.stringify(payload)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    renderStageSavedIcon(activeStageId);
+
+                } else {
+                    console.error('Failed to update order.', data);
+                }
+            })
+            .catch(error => {
+                console.error('Fetch error:', error);
+            });
+        } else {
+            if (window.stages && Array.isArray(window.stages)) {
+                stageOrder.forEach(({ id, order }) => {
+                    const stage = window.stages.find(s => (s.ID == id || s.temp_id == id));
+                    if (stage) {
+                        stage.stage_order = order;
+                    }
+                });
+
+                window.stages.sort((a, b) => (a.stage_order || 0) - (b.stage_order || 0));
+            }
+
+            renderStageSavedIcon(activeStageId);
+        }
+    }
+
+    function refreshStageNumbers(list) {
+        const rows = Array.from(list.querySelectorAll('li[data-id]'));
+        rows.forEach((row, index) => {
+            const icon = row.querySelector('.stage-number');
+            if (icon) {
+                icon.textContent = index + 1;
+            }
+        });
+        return rows;
+    }
+
+    function move_stage_up(id) {
+        const el = document.getElementById('stage-list');
+        const currentStage = document.getElementById(`stage-${id}`);
+        const rows = Array.from(el.querySelectorAll('li[data-id]'));
+        const itemIndex = rows.indexOf(currentStage);
+
+        if (itemIndex > 0) {
+            const prevStage = rows[itemIndex - 1];
+            el.insertBefore(currentStage, prevStage);
+
+            const updatedRows = refreshStageNumbers(el);
+            const stageOrder = updatedRows.map((item, index) => ({
+                id: item.getAttribute('data-id'),
+                order: index + 1,
+            }));
+
+            renderStageLoadingIcon(id);
+            reorderStages(id, stageOrder);
+        }
+    }
+
+    function move_stage_down(id) {
+        const el = document.getElementById('stage-list');
+        const currentStage = document.getElementById(`stage-${id}`);
+        const rows = Array.from(el.querySelectorAll('li[data-id]'));
+        const itemIndex = rows.indexOf(currentStage);
+
+        if (itemIndex < rows.length - 1) {
+            const nextStage = rows[itemIndex + 1];
+            el.insertBefore(currentStage, nextStage.nextSibling);
+
+            const updatedRows = refreshStageNumbers(el);
+            const stageOrder = updatedRows.map((item, index) => ({
+                id: item.getAttribute('data-id'),
+                order: index + 1,
+            }));
+
+            renderStageLoadingIcon(id);
+            reorderStages(id, stageOrder);
+        }
+    }
+
+    const stageList = document.getElementById('stage-list');
+    stageList?.addEventListener('click', function (event) {
+        if (!window.matchMedia('(max-width: 39.9375em)').matches) {
+            return;
+        }
+
+        const row = event.target.closest('li[data-id]');
+        if (!row || !stageList.contains(row)) {
+            return;
+        }
+
+        if (
+            event.target.closest('.stage-menu') ||
+            event.target.closest('.drag-handle') ||
+            event.target.closest('.stage-actions') ||
+            event.target.closest('.mobile-add-btn')
+        ) {
+            return;
+        }
+
+        const stageId = row.getAttribute('data-id');
+        if (stageId) {
+            edit_stage(stageId);
+        }
+    });
 
 });
 
@@ -429,6 +559,80 @@ function delete_stage(stage_id) {
     });
 }
 
+function toggle_more_menu(event) {
+    if (event) {
+        event.stopPropagation();
+    }
+    const menu = document.getElementById('journey-more-menu');
+    if (!menu) return;
+    menu.classList.toggle('open');
+}
+
+function close_more_menu() {
+    const menu = document.getElementById('journey-more-menu');
+    if (menu) {
+        menu.classList.remove('open');
+    }
+}
+
+document.addEventListener('click', function (event) {
+    const wrapper = document.getElementById('journey-more-menu-wrapper');
+    if (wrapper && !wrapper.contains(event.target)) {
+        close_more_menu();
+    }
+    const actionsSheet = document.getElementById('actions-sheet');
+    if (actionsSheet && !actionsSheet.contains(event.target)) {
+        close_actions_menu();
+    }
+});
+
+async function duplicate_journey(journey_id) {
+    await fetch(window.journey_details_js.rest_endpoint + `journeys/${journey_id}/duplicate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-WP-Nonce': window.wpApiShare.nonce,
+      },
+    }).then((res) => res.json()).then((json) => window.location.href = `${journeysBaseUrl}${json}/`);
+}
+
+function openActionsMenu(event, stageId) {
+    if (event) {
+        event.stopPropagation();
+    }
+    const stage = (window.stages || []).find(s => String(s.ID) === String(stageId));
+    const menu = document.getElementById('actions-sheet');
+    if (!menu) return;
+    
+    const listEl = document.getElementById('stage-list');
+    const rows = listEl ? Array.from(listEl.querySelectorAll('li[data-id]')) : [];
+    const currentRow = document.getElementById(`stage-${stage.ID}`);
+    const rowIndex = currentRow ? rows.indexOf(currentRow) : -1;
+
+    const moveUpBtn = document.getElementById('sheet-up-btn');
+    const moveDownBtn = document.getElementById('sheet-down-btn');
+
+    if (moveUpBtn) {
+        moveUpBtn.style.display = rowIndex <= 0 ? 'none' : '';
+    }
+    if (moveDownBtn) {
+        moveDownBtn.style.display = (rowIndex === -1 || rowIndex >= rows.length - 1) ? 'none' : '';
+    }
+
+    menu.setAttribute('title', stage.name);
+    menu.dispatchEvent(new Event('open'));
+    currentStageId = stage.ID;
+}
+
+function close_actions_menu() {
+    const menu = document.getElementById('actions-sheet');
+    if (menu && menu.isOpen) {
+        menu.classList.remove('open');
+        menu.dispatchEvent(new Event('close'));
+        currentStageId = null;
+    }
+}
+
 function delete_journey(journey_id) {
     confirmDeleteModal({
         title: window.journey_details_js.translations.delete_journey,
@@ -543,8 +747,15 @@ function sync_stage_list() {
         const descEl = document.getElementById(`stage-description-${currentStageId}`);
         if (descEl) descEl.textContent = newDesc;
 
-        const stageFieldsEl = document.getElementById(`stage-fields-${currentStageId}`);
+        const stageFieldsEl = document.getElementById(`desktop-fields-${currentStageId}`);
         if (stageFieldsEl) stageFieldsEl.textContent = `Links: ${linksCount} Attachments: ${attachmentsCount} Related Fields: ${relatedCount}`;
+
+        const mobileLinksField = document.getElementById(`mobile-links-${currentStageId}`);
+        if (mobileLinksField) mobileLinksField.textContent = `${linksCount}`;
+        const mobileAttachmentsField = document.getElementById(`mobile-attachments-${currentStageId}`);
+        if (mobileAttachmentsField) mobileAttachmentsField.textContent = `${attachmentsCount}`;
+        const mobileRelatedField = document.getElementById(`mobile-related-${currentStageId}`);
+        if (mobileRelatedField) mobileRelatedField.textContent = `${relatedCount}`;
 
         stages = stages.map(stage => {
             if (stage.ID == currentStageId) {
@@ -590,7 +801,7 @@ function render_new_stage(stageId, payload) {
     const relatedCount = Array.isArray(payload.related_fields) ? payload.related_fields.length : 0;
 
     const fieldsEl = clone.querySelector('.stage-fields');
-    fieldsEl.id = `stage-fields-${stageId}`;
+    fieldsEl.id = `desktop-fields-${stageId}`;
     fieldsEl.textContent = `Links: ${linksCount} Attachments: ${attachmentsCount} Related Fields: ${relatedCount}`;
 
     clone.querySelector('.edit-btn').setAttribute('onclick', `edit_stage(${stageId})`);

@@ -103,15 +103,55 @@ get_header();
 ?>
 
 <!-- List Section -->
-<div id="content" class="grid-container" style="min-height: 80vh;">
+<div id="content" class="grid-container journey-content" style="min-height: 80vh;">
     <div class="title-row title">
-        <button class="link-button" onclick="go_back()">
+        <button class="link-button bold-title" onclick="go_back()">
             <dt-icon icon="mdi:chevron-left"></dt-icon>
-            <?php esc_html_e( 'Back', 'disciple_tools' ); ?>
+            <?php esc_html_e( 'Journeys', 'disciple_tools' ); ?>
+        </button>
+        <div class="more-actions-wrapper" id="journey-more-menu-wrapper">
+            <button class="link-button bold-title" id="more-actions-btn" type="button" onclick="toggle_more_menu(event)" >
+                <dt-icon icon="mdi:dots-vertical"></dt-icon>
+            </button>
+            <div class="more-actions-menu" id="journey-more-menu">
+                <button type="button" class="more-action-item" onclick="duplicate_journey(<?php echo esc_html( $journey_id ); ?>)">
+                    <dt-icon icon="mdi:content-copy"></dt-icon>
+                    <span><?php esc_html_e( 'Duplicate Journey', 'disciple_tools' ); ?></span>
+                </button>
+                <button type="button" class="more-action-item danger" onclick="delete_journey(<?php echo esc_html( $journey_id ); ?>)">
+                    <dt-icon icon="mdi:trash-can-outline"></dt-icon>
+                    <span><?php esc_html_e( 'Delete Journey', 'disciple_tools' ); ?></span>
+                </button>
+            </div>
+        </div>
+    </div>
+    <h1 class="journey-title">
+        <?php echo esc_html( $journey['name'] ) ?>
+    </h1>
+    <?php
+    $subscript_parts = [];
+    $categories = $journey['journey_category'] ?? [];
+    foreach ( $categories as $category ) {
+        $subscript_parts[] = esc_html( $category );
+    }
+    if ( $journey['is_sequential'] ) {
+        $subscript_parts[] = esc_html__( 'Sequential', 'disciple_tools' );
+    }
+    ?>
+    <p class="journey-subscript">
+        <?php echo esc_html( implode( ' · ', $subscript_parts ) ); ?>
+    </p>
+    <div class="mobile-button-container">
+        <button class="mobile-button active" data-view="details">
+            <?php esc_html_e( 'Details', 'disciple_tools' ); ?>
+        </button>
+        <button class="mobile-button" data-view="stages">
+            <span><?php esc_html_e( 'Stages', 'disciple_tools' ); ?></span>
+            <span class="stage-count-icon"><?php echo esc_html( count( $stages ) ); ?></span>
         </button>
     </div>
     <div class="slider-viewport">
-        <div id="slider-track" class="grid-x grid-margin-x">
+        <div id="slider-track" class="grid-x grid-margin-x mobile-view--details">
             <section id="section-journey-details" class="medium-7 small-12 cell">
                 <div class="bordered-box">
                     <span class="error-text" id="journey-detail-error" style="display: none;"></span>
@@ -173,7 +213,7 @@ get_header();
                     </form>
                     <div class="button-container">
                         <?php if ( ! empty( $journey_id ) ) : ?>
-                            <button class="button button-delete" onclick="delete_journey(<?php echo esc_js( $journey_id ); ?>)">
+                            <button class="button button-delete mobile-hide" onclick="delete_journey(<?php echo esc_js( $journey_id ); ?>)">
                                 <?php esc_html_e( 'Delete Journey', 'disciple_tools' ); ?>
                             </button>
                         <?php else : ?>
@@ -201,9 +241,9 @@ get_header();
                 </div>
             </section>
             <section id="section-stages-list" class="medium-5 small-12 cell">
-                <div class="bordered-box">
+                <div class="stage-container">
                     <span class="error-text" id="stage-list-error" style="display: none;"></span>
-                    <div class="title-row">
+                    <div class="stage-title-row">
                         <div class="stage-list-header" id="stage-list-header">
                             <h6 class="journey-header"><?php esc_html_e( 'Stages', 'disciple_tools' ); ?></h6>
                         </div>
@@ -211,18 +251,26 @@ get_header();
                             <?php esc_html_e( 'Add Stage', 'disciple_tools' ); ?>
                         </button>
                     </div>
+                    <div class="mobile-stage-header" id="mobile-stage-header">
+                        <p class="stage-help-text">
+                            <dt-icon icon="mdi:drag-vertical"></dt-icon>
+                            <?php esc_html_e( 'Drag to reorder, or use', 'disciple_tools' ); ?>
+                            <dt-icon icon="mdi:dots-vertical"></dt-icon>
+                            <dt-icon icon="mdi:chevron-right"></dt-icon>
+                            <?php esc_html_e( 'Move up / down', 'disciple_tools' ); ?>
+                        </p>
+                    </div>
                     <div>
                         <div id="no-stages-text" class="margin-top-1">
                             <?php esc_html_e( 'No journey stages created.', 'disciple_tools' ); ?>
                             <button class="link-button inline" onclick="edit_stage()"><?php esc_html_e( 'Add Stage', 'disciple_tools' ); ?></button>
                         </div>
                         <ul id="stage-list">
-                            <?php foreach ( $stages as $stage ) { ?>
-                            <li id="stage-<?php echo esc_attr( $stage['ID'] ); ?>" data-id="<?php echo esc_attr( $stage['ID'] ); ?>" style="border: 1px solid #ccc; padding: 1em; margin: 1em 0; display: flex; justify-content: space-between; background: #fff;">
+                            <?php foreach ( $stages as $index => $stage ) { ?>
+                            <li id="stage-<?php echo esc_attr( $stage['ID'] ); ?>" data-id="<?php echo esc_attr( $stage['ID'] ); ?>">
                                 <div class="item-details">
-                                    <div class="stage-order">
-                                        <dt-icon class="drag-handle" icon="mdi:reorder-horizontal"></dt-icon>
-                                    </div>
+                                    <dt-icon class="drag-handle" icon="mdi:drag-vertical"></dt-icon>
+                                    <span class="stage-count-icon stage-number mobile-only"><?php echo esc_html( $index + 1 ); ?></span>
                                     <div class="stage-data">
                                         <div class="stage-name" id="stage-name-<?php echo esc_attr( $stage['ID'] ); ?>">
                                             <?php echo esc_html( $stage['name'] ); ?>
@@ -230,10 +278,35 @@ get_header();
                                         <div class="stage-description" id="stage-description-<?php echo esc_attr( $stage['ID'] ); ?>">
                                             <?php echo esc_html( $stage['description'] ?? '' ); ?>
                                         </div>
-                                        <div class="stage-fields" id="stage-fields-<?php echo esc_attr( $stage['ID'] ); ?>">
-                                            <?php echo 'Links: ' . esc_html( count( $stage['links'] ?? [] ) ) . ' Attachments: ' . esc_html( count( $stage['attachments'] ?? [] ) ) . ' Related Fields: ' . esc_html( count( $stage['related_fields'] ?? [] ) ); ?>
+                                        <div id="stage-fields-<?php echo esc_attr( $stage['ID'] ); ?>">
+                                            <div class="mobile-hide" id="desktop-fields-<?php echo esc_attr( $stage['ID'] ); ?>">
+                                                <?php echo 'Links: ' . esc_html( count( $stage['links'] ?? [] ) ) . ' Attachments: ' . esc_html( count( $stage['attachments'] ?? [] ) ) . ' Related Fields: ' . esc_html( count( $stage['related_fields'] ?? [] ) ); ?>
+                                            </div>
+                                            <div class="stage-fields mobile-only">
+                                                <div>
+                                                    <dt-icon icon="mdi:link"></dt-icon>
+                                                    <span id="mobile-links-<?php echo esc_attr( $stage['ID'] ); ?>">
+                                                        <?php echo esc_html( count( $stage['links'] ?? [] ) ); ?>
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <dt-icon icon="mdi:paperclip"></dt-icon>
+                                                    <span id="mobile-attachments-<?php echo esc_attr( $stage['ID'] ); ?>">
+                                                        <?php echo esc_html( count( $stage['attachments'] ?? [] ) ); ?>
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <dt-icon icon="mdi:format-list-bulleted"></dt-icon>
+                                                    <span id="mobile-related-<?php echo esc_attr( $stage['ID'] ); ?>">
+                                                        <?php echo esc_html( count( $stage['related_fields'] ?? [] ) ); ?>
+                                                    </span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
+                                    <button class="stage-menu mobile-only" id="stage-actions-btn" type="button" onclick="openActionsMenu(event, <?php echo esc_js( $stage['ID'] ); ?>)" >
+                                        <dt-icon icon="mdi:dots-vertical"></dt-icon>
+                                    </button>
                                 </div>
                                 <div class="stage-actions">
                                     <button class="icon-btn" onclick="edit_stage(<?php echo esc_js( $stage['ID'] ); ?>)"><dt-icon icon="mdi:edit"></dt-icon></button>
@@ -244,6 +317,12 @@ get_header();
                             }
                             ?>
                         </ul>
+                        <div class="mobile-only">
+                            <button class="button mobile-add-button" onclick="edit_stage()">
+                                <dt-icon icon="mdi:plus"></dt-icon>
+                                <?php esc_html_e( 'Add Stage', 'disciple_tools' ); ?>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -295,6 +374,10 @@ get_header();
 </div>
 
 <style>
+    .journey-content {
+        padding-inline: 1rem;
+    }
+
     .fields-container {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -325,9 +408,17 @@ get_header();
         font-weight: bold;
         margin: 0;
     }
-    .title-row { display: flex; justify-content: space-between; column-gap: 1em; width: 100%; }
+
+    .title-row {
+        display: flex;
+        justify-content: space-between;
+        column-gap: 1em;
+        width: 100%;
+    }
+    
     .title {
-        padding-block: .5rem;
+        padding-block-start: 1rem;
+        padding-block-end: .5rem;
     }
 
     .help-text {
@@ -338,8 +429,7 @@ get_header();
         padding: 0.4em 0.75em;
         border-radius: 5px;
         border: 1px solid transparent;
-        cursor: pointer;
-        background-color: #3f729b;
+        background-color: var(--primary-color);
         color: #fefefe;
         margin: 0;
     }
@@ -410,7 +500,7 @@ get_header();
 
     .dropdown-item:hover {
         background-color: #f0f4f8;
-        color: #3f729b;
+        color: var(--primary-color);
     }
 
     .button-delete {
@@ -434,7 +524,6 @@ get_header();
     .link-button {
         background: none;
         border: none;
-        padding-left: 0.5rem;
         margin: 0;
         cursor: pointer;
         display: inline-flex;
@@ -465,6 +554,7 @@ get_header();
 
     .stage-name {
         font-weight: bold;
+        font-size: medium;
     }
 
     .stage-list-header {
@@ -476,13 +566,13 @@ get_header();
         font-style: italic;
     }
 
-    .stage-order {
-        display: flex;
-        align-items: center;
-        gap: .25rem;
+    .stage-menu {
+        margin-left: auto;
+        font-size: 1.5em;
     }
 
     .item-details {
+        width: 100%;
         display: flex;
         align-items: center;
         gap: 0.5em;
@@ -496,7 +586,7 @@ get_header();
         justify-content: center;
         background-color: transparent;
         border: none;
-        font-size: 1.5em;
+        font-size: 1.75em;
         padding: 0;
     }
 
@@ -514,7 +604,7 @@ get_header();
         cursor: pointer;
         height: 0.9em;
         padding: 0px;
-        color: #3f729b;
+        color: var(--primary-color);
         transform: scale(1.5);
         padding-inline-start: .5em;
         padding-inline-end: .5em;
@@ -550,8 +640,268 @@ get_header();
         width: 1.4rem;
     }
 
+    .journey-title {
+        display: none;
+        margin-block: 0;
+    }
+
+    .journey-subscript {
+        display: none;
+        margin-bottom: .5em;
+        color: #4a4a4a;
+    }
+
+    .mobile-button-container {
+        display: none;
+    }
+
+    .more-actions-wrapper {
+        display: none;
+        position: relative;
+    }
+
+    .more-actions-menu {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        min-width: 13.5rem;
+        background-color: #ffffff;
+        border-radius: 12px;
+        border: 1px solid #eceef2;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        padding: 0.25rem 0;
+        z-index: 200;
+    }
+
+    .more-actions-menu.open {
+        display: block;
+    }
+
+    .more-action-item {
+        width: 100%;
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        padding: 0.85rem 1rem;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        font-size: 0.95rem;
+        font-weight: 500;
+        color: #222222;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .more-action-item + .more-action-item {
+        border-top: 1px solid #f0f1f4;
+    }
+
+    .more-action-item:hover {
+        background-color: #f8f9fa;
+    }
+
+    .more-action-item dt-icon {
+        font-size: 1.2rem;
+        color: #666666;
+        flex-shrink: 0;
+    }
+
+    .more-action-item.danger {
+        color: #d93829;
+    }
+
+    .more-action-item.danger dt-icon {
+        color: #d93829;
+    }
+
+    .mobile-hide {
+        display: block;
+    }
+
+    .stage-container {
+        background-color: #fefefe;
+        border: 1px solid #e6e6e6;
+        border-radius: 10px;
+        box-shadow: 0 2px 4px #00000040;
+        padding: 1rem;
+    }
+
+    .mobile-stage-header {
+        display: none;
+        align-items: center;
+    }
+
+    .stage-title-row {
+        display: flex;
+        justify-content: space-between;
+        column-gap: 1em;
+        width: 100%;
+    }
+
+    .mobile-only {
+        display: none;
+    }
+
+    #stage-list li {
+        border: 1px solid #ccc;
+        border-radius: 10px;
+        padding: 1em;
+        margin: 1em 0;
+        display: flex;
+        background: #fff;
+    }
+
     /* 39.9375em or 63.9375em for mobile views */
     @media screen and (max-width: 39.9375em) {
+        .mobile-hide {
+            display: none;
+        }
+
+        .more-actions-wrapper {
+            display: block;
+        }
+
+        .bold-title {
+            color: var(--primary-color);
+            font-weight: bold;
+        }
+
+        .journey-subscript {
+            display: block;
+        }
+
+        .journey-title {
+            display: block;
+            font-weight: bold;
+        }
+
+        .stage-count-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.35rem;
+            height: 1.35rem;
+            padding: 0 0.35rem;
+            border-radius: 999px;
+            background-color: var(--primary-color);
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .stage-count-icon.stage-number {
+            background-color: var(--primary-color-light-0);
+            color: var(--primary-color);
+            min-width: 2rem;
+            height: 2rem;
+            font-size: 1rem;
+            margin-inline-end: .5rem;
+        }
+
+        .mobile-button-container {
+            display: flex;
+            background-color: #e6e8eb;
+            padding: .25em;
+            border-radius: 10px;
+            margin-block: 0.75rem;
+        }
+
+        .mobile-button {
+            flex: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            border-radius: 8px;
+            padding: 0.5rem 0.75rem;
+            font-weight: bold;
+            color: #4a4a4a;
+        }
+
+        .mobile-button.active {
+            background-color: #ffffff;
+            color: var(--primary-color);
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        }
+
+        .mobile-add-button {
+            display: flex;
+            width: 100%;
+            align-items: center;
+            justify-content: center;
+            gap: .5rem;
+            height: 4rem;
+            font-weight: 700;
+            font-size: medium;
+            background-color: var(--primary-color-light-0);
+            color: var(--primary-color);
+            border: 1px dashed var(--primary-color);;
+            border-radius: 10px;
+        }
+        .mobile-add-button dt-icon {
+            font-size: 1.1em;
+        }
+
+        .stage-container {
+            padding: 0 0 1rem 0;
+            background-color: transparent;
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
+        }
+
+        .stage-help-text {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.25rem;
+            margin: 0;
+            color: #4a4a4a;
+        }
+
+        .stage-help-text dt-icon {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: middle;
+            font-size: 1.1em;
+        }
+
+        .mobile-stage-header {
+            display: flex;
+            align-items: center;
+        }
+
+        .stage-title-row {
+            display: none;
+        }
+
+        .mobile-only {
+            display: flex;
+        }
+
+        .stage-description {
+            color: #4a4a4a;
+            font-style: normal;
+        }
+
+        .stage-fields {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            color: #4a4a4a;
+            margin-top: .25rem;
+        }
+
+        .stage-fields dt-icon {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: middle;
+            font-size: 1.1em;
+        }
 
         .button-container {
             justify-content: space-between;
@@ -565,12 +915,11 @@ get_header();
             flex-direction: column;
             align-items: flex-start;
             gap: 1em;
+            justify-content: center;
+            /*height: 7.5rem;*/
         }
         .stage-actions {
-            width: 100%;
-            justify-content: flex-end;
-            border-top: 1px solid #eeeeee;
-            padding-top: 0.75em;
+            display: none;
         }
 
         #slider-track {
@@ -579,15 +928,22 @@ get_header();
             transition: none !important;
         }
 
-        #slider-track > .cell {
-            flex-shrink: 1 !important;
-            width: 100%;
-            margin-bottom: 1rem;
-        }
-
         #slider-track.shift-left #section-journey-details,
         #slider-track.shift-left #section-stages-list {
             display: none;
+        }
+
+        #slider-track:not(.shift-left) #section-journey-details,
+        #slider-track:not(.shift-left) #section-stages-list {
+            display: none;
+        }
+
+        #slider-track.mobile-view--details:not(.shift-left) #section-journey-details {
+            display: block;
+        }
+
+        #slider-track.mobile-view--stages:not(.shift-left) #section-stages-list {
+            display: block;
         }
 
         #section-edit-stage {
@@ -601,6 +957,42 @@ get_header();
         ul {
             margin: 0;
         }
+
+        .sheet-danger-zone {
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: row;
+        }
+
+        .sheet-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            padding: 14px 20px;
+            background: none;
+            border: none;
+            border-radius: 0;
+            color: #1e293b;
+            font-size: 15px;
+            text-align: left;
+            cursor: pointer;
+        }
+
+        .sheet-item:active,
+        .sheet-item:hover {
+            background-color: #f1f5f9;
+        }
+
+        .sheet-item dt-icon {
+            font-size: 20px;
+            color: #475569;
+        }
+
+        .sheet-delete,
+        .sheet-delete dt-icon {
+            color: #d93025;
+        }
     }
 
     .dialog-content {
@@ -611,11 +1003,9 @@ get_header();
 </style>
 
 <template id="stage-row-template">
-    <li data-id="" style="border: 1px solid #ccc; padding: 1em; margin: 1em 0; display: flex; justify-content: space-between; background: #fff;">
+    <li data-id="">
         <div class="item-details">
-            <div class="stage-order">
-                <dt-icon class="drag-handle" icon="mdi:reorder-horizontal"></dt-icon>
-            </div>
+            <dt-icon class="drag-handle" icon="mdi:drag-vertical"></dt-icon>
             <div class="stage-data">
                 <div class="stage-name" class="stage-name"></div>
                 <div class="stage-description" class="stage-description"></div>
@@ -636,6 +1026,50 @@ get_header();
     <button slot="submit-button" type="button" class="button button-delete" id="dialog-confirm-btn">
         <?php esc_html_e( 'Delete', 'disciple_tools' ); ?>
     </button>
+</dt-modal>
+
+<dt-modal
+    id="actions-sheet"
+    class="actions-sheet"
+    bottom
+    hidebutton
+    title="Stage Actions"
+>
+    <div slot="content" class="sheet-content">
+        <button
+            class="sheet-item"
+            id="sheet-edit-btn"
+        >
+            <dt-icon icon="mdi:edit"></dt-icon>
+            <span><?php esc_html_e( 'Edit', 'disciple_tools' ); ?></span>
+        </button>
+
+        <button
+            class="sheet-item"
+            id="sheet-up-btn"
+        >
+            <dt-icon icon="mdi:arrow-up"></dt-icon>
+            <span><?php esc_html_e( 'Move up', 'disciple_tools' ); ?></span>
+        </button>
+
+        <button
+            class="sheet-item"
+            id="sheet-down-btn"
+        >
+            <dt-icon icon="mdi:arrow-down"></dt-icon>
+            <span><?php esc_html_e( 'Move down', 'disciple_tools' ); ?></span>
+        </button>
+    </div>
+
+    <div slot="footer-content" class="sheet-danger-zone">
+        <button
+            class="sheet-item sheet-delete"
+            id="sheet-delete-btn"
+        >
+            <dt-icon icon="mdi:delete"></dt-icon>
+            <span><?php esc_html_e( 'Delete', 'disciple_tools' ); ?></span>
+        </button>
+    </div>
 </dt-modal>
 
 <?php
