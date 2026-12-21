@@ -185,7 +185,7 @@ export class JourneysTable extends LitElement {
         const newJourneyId = await response.json();
         const message = journey_name
           ? (this.translations.journey_duplicated || 'Copy of %s created').replace('%s', () => `"${journey_name}"`)
-          : 'Journey duplicated';
+          : this.translations.journey_duplicated_fallback || 'Journey duplicated';
         this.showToast(message, {
           journeyId: newJourneyId,
         });
@@ -629,7 +629,7 @@ export class JourneysTable extends LitElement {
                   aria-label="${this.translations.open}"
                   @click="${this.openJourney}"
                 >
-                  Open
+                  ${this.translations.open || 'Open'}
                 </button>
                 <button
                   type="button"
@@ -637,7 +637,7 @@ export class JourneysTable extends LitElement {
                   aria-label="${this.translations.undo}"
                   @click="${this.undoDuplication}"
                 >
-                  Undo
+                  ${this.translations.undo || 'Undo'}
                 </button>
               `
             : ''}

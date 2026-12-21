@@ -269,6 +269,7 @@ class Dt_Journeys {
                     'undo' => __( 'Undo', 'disciple_tools' ),
                     'duplicate' => __( 'Duplicate', 'disciple_tools' ),
                     'journey_duplicated' => __( 'Copy of %s created', 'disciple_tools' ),
+                    'journey_duplicated_fallback' => __( 'Journey duplicated', 'disciple_tools' ),
                     'filter_title' => __( 'Filter', 'disciple_tools' ),
                     'sort_by' => __( 'Sort by', 'disciple_tools' ),
                     'category' => __( 'Category', 'disciple_tools' ),
