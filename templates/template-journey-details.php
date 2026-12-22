@@ -109,24 +109,26 @@ get_header();
             <dt-icon icon="mdi:chevron-left"></dt-icon>
             <?php esc_html_e( 'Journeys', 'disciple_tools' ); ?>
         </button>
-        <div class="more-actions-wrapper" id="journey-more-menu-wrapper">
-            <button class="link-button bold-title" id="more-actions-btn" type="button" onclick="toggle_more_menu(event)" >
-                <dt-icon icon="mdi:dots-vertical"></dt-icon>
-            </button>
-            <div class="more-actions-menu" id="journey-more-menu">
-                <button type="button" class="more-action-item" onclick="duplicate_journey(<?php echo esc_html( $journey_id ); ?>)">
-                    <dt-icon icon="mdi:content-copy"></dt-icon>
-                    <span><?php esc_html_e( 'Duplicate Journey', 'disciple_tools' ); ?></span>
+        <?php if ( ! empty( $journey_id ) ) : ?>
+            <div class="more-actions-wrapper" id="journey-more-menu-wrapper">
+                <button class="link-button bold-title" id="more-actions-btn" type="button" onclick="toggle_more_menu(event)" >
+                    <dt-icon icon="mdi:dots-vertical"></dt-icon>
                 </button>
-                <button type="button" class="more-action-item danger" onclick="delete_journey(<?php echo esc_html( $journey_id ); ?>)">
-                    <dt-icon icon="mdi:trash-can-outline"></dt-icon>
-                    <span><?php esc_html_e( 'Delete Journey', 'disciple_tools' ); ?></span>
-                </button>
+                <div class="more-actions-menu" id="journey-more-menu">
+                    <button type="button" class="more-action-item" onclick="duplicate_journey(<?php echo esc_js( $journey_id ); ?>)">
+                        <dt-icon icon="mdi:content-copy"></dt-icon>
+                        <span><?php esc_html_e( 'Duplicate Journey', 'disciple_tools' ); ?></span>
+                    </button>
+                    <button type="button" class="more-action-item danger" onclick="delete_journey(<?php echo esc_js( $journey_id ); ?>)">
+                        <dt-icon icon="mdi:trash-can-outline"></dt-icon>
+                        <span><?php esc_html_e( 'Delete Journey', 'disciple_tools' ); ?></span>
+                    </button>
+                </div>
             </div>
-        </div>
+        <?php endif; ?>
     </div>
     <h1 class="journey-title">
-        <?php echo esc_html( $journey['name'] ) ?>
+        <?php echo esc_html( $journey['name'] ?? '' ) ?>
     </h1>
     <?php
     $subscript_parts = [];
@@ -134,7 +136,7 @@ get_header();
     foreach ( $categories as $category ) {
         $subscript_parts[] = esc_html( $category );
     }
-    if ( $journey['is_sequential'] ) {
+    if ( ! empty( $journey['is_sequential'] ) ) {
         $subscript_parts[] = esc_html__( 'Sequential', 'disciple_tools' );
     }
     ?>
@@ -261,7 +263,7 @@ get_header();
                         </p>
                     </div>
                     <div>
-                        <div id="no-stages-text" class="margin-top-1">
+                        <div id="no-stages-text" class="margin-top-1 mobile-hide">
                             <?php esc_html_e( 'No journey stages created.', 'disciple_tools' ); ?>
                             <button class="link-button inline" onclick="edit_stage()"><?php esc_html_e( 'Add Stage', 'disciple_tools' ); ?></button>
                         </div>
@@ -304,7 +306,7 @@ get_header();
                                             </div>
                                         </div>
                                     </div>
-                                    <button class="stage-menu mobile-only" id="stage-actions-btn" type="button" onclick="openActionsMenu(event, <?php echo esc_js( $stage['ID'] ); ?>)" >
+                                    <button class="stage-menu mobile-only" type="button" onclick="openActionsMenu(event, <?php echo esc_js( $stage['ID'] ); ?>)" >
                                         <dt-icon icon="mdi:dots-vertical"></dt-icon>
                                     </button>
                                 </div>
@@ -757,7 +759,7 @@ get_header();
     /* 39.9375em or 63.9375em for mobile views */
     @media screen and (max-width: 39.9375em) {
         .mobile-hide {
-            display: none;
+            display: none !important;
         }
 
         .more-actions-wrapper {
@@ -958,6 +960,20 @@ get_header();
             margin: 0;
         }
 
+        .actions-sheet {
+            box-sizing: border-box;
+            width: 100vw;
+            max-width: 100vw;
+            left: 0;
+            right: 0;
+            overflow-x: hidden;
+        }
+
+        .actions-sheet .sheet-content {
+            box-sizing: border-box;
+            overflow-x: hidden;
+        }
+
         .sheet-danger-zone {
             flex: 1 1 auto;
             display: flex;
@@ -1006,11 +1022,31 @@ get_header();
     <li data-id="">
         <div class="item-details">
             <dt-icon class="drag-handle" icon="mdi:drag-vertical"></dt-icon>
+            <span class="stage-count-icon stage-number mobile-only"></span>
             <div class="stage-data">
-                <div class="stage-name" class="stage-name"></div>
-                <div class="stage-description" class="stage-description"></div>
-                <div class="stage-fields" class="stage-fields"></div>
+                <div class="stage-name"></div>
+                <div class="stage-description"></div>
+                <div id="stage-fields">
+                    <div class="mobile-hide" id="desktop-fields"></div>
+                    <div class="stage-fields mobile-only">
+                        <div>
+                            <dt-icon icon="mdi:link"></dt-icon>
+                            <span id="mobile-links"></span>
+                        </div>
+                        <div>
+                            <dt-icon icon="mdi:paperclip"></dt-icon>
+                            <span id="mobile-attachments"></span>
+                        </div>
+                        <div>
+                            <dt-icon icon="mdi:format-list-bulleted"></dt-icon>
+                            <span id="mobile-related"></span>
+                        </div>
+                    </div>
+                </div>
             </div>
+            <button class="stage-menu mobile-only" id="stage-actions-btn" type="button">
+                <dt-icon icon="mdi:dots-vertical"></dt-icon>
+            </button>
         </div>
         <div class="stage-actions">
             <button class="icon-btn edit-btn"><dt-icon icon="mdi:edit"></dt-icon></button>
@@ -1033,7 +1069,7 @@ get_header();
     class="actions-sheet"
     bottom
     hidebutton
-    title="Stage Actions"
+    title=<?php esc_html( 'Stage Actions', 'disciple_tools' ); ?>
 >
     <div slot="content" class="sheet-content">
         <button

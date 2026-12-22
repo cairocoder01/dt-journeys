@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const moveDownBtn = document.getElementById('sheet-down-btn');
 
     editBtn?.addEventListener('click', function () {
-        const id = currentStageId;
+        const id = sheetStageId;
         close_actions_menu();
         if (id != null) {
             edit_stage(id);
@@ -122,7 +122,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     deleteBtn?.addEventListener('click', function () {
-        const id = currentStageId;
+        const id = sheetStageId;
         close_actions_menu();
         if (id != null) {
             delete_stage(id);
@@ -130,7 +130,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     moveUpBtn?.addEventListener('click', function () {
-        const id = currentStageId;
+        const id = sheetStageId;
         close_actions_menu();
         if (id != null) {
             move_stage_up(id);
@@ -138,12 +138,21 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     moveDownBtn?.addEventListener('click', function () {
-        const id = currentStageId;
+        const id = sheetStageId;
         close_actions_menu();
         if (id != null) {
             move_stage_down(id);
         }
     });
+
+    const actionsSheet = document.getElementById('actions-sheet');
+    if (actionsSheet) {
+        const clearSheetStage = () => {
+            sheetStageId = null;
+        };
+        actionsSheet.addEventListener('close', clearSheetStage);
+        actionsSheet.addEventListener('cancel', clearSheetStage);
+    }
 
     function reorderStages(activeStageId, stageOrder) {
         if (journey_details_js.journeyId) {
@@ -186,17 +195,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             renderStageSavedIcon(activeStageId);
         }
-    }
-
-    function refreshStageNumbers(list) {
-        const rows = Array.from(list.querySelectorAll('li[data-id]'));
-        rows.forEach((row, index) => {
-            const icon = row.querySelector('.stage-number');
-            if (icon) {
-                icon.textContent = index + 1;
-            }
-        });
-        return rows;
     }
 
     function move_stage_up(id) {
@@ -269,6 +267,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
 });
 
+function refreshStageNumbers(list) {
+    const rows = Array.from(list.querySelectorAll('li[data-id]'));
+    rows.forEach((row, index) => {
+        const icon = row.querySelector('.stage-number');
+        if (icon) {
+            icon.textContent = index + 1;
+        }
+    });
+    return rows;
+}
+
 const SAVE_MODES = dtJourneyData.i18n;
 const journeysBaseUrl = dtJourneyData.journeysBaseUrl;
 const stageFields = dtJourneyData.stageFields;
@@ -277,6 +286,7 @@ const journeyFields = dtJourneyData.journeyFields;
 let currentSaveMode = localStorage.getItem('dt_journey_save_action') || 'go_back';
 let stageTempId = 1;
 let currentStageId = null;
+let sheetStageId = null;
 
 // Initialize stages from the localized data
 window.stages = dtJourneyData.stages || [];
@@ -359,10 +369,7 @@ async function save_stage(event) {
         payload.ID = currentStageId;
     } else {
         let nextStageOrder = 0;
-        if (stages && stages.length > 0) {
-            const currentOrders = stages.map(stage => parseInt(stage.stage_order || 0));
-            nextStageOrder = Math.max(...currentOrders) + 1;
-        }
+        nextStageOrder = stages.length;
         payload['stage_order'] = nextStageOrder;
     }
 
@@ -554,6 +561,8 @@ function delete_stage(stage_id) {
                 }
             }
 
+            const el = document.getElementById('stage-list');
+            refreshStageNumbers(el);
             toggleEmptyStageText();
         }
     });
@@ -587,13 +596,19 @@ document.addEventListener('click', function (event) {
 });
 
 async function duplicate_journey(journey_id) {
-    await fetch(window.journey_details_js.rest_endpoint + `journeys/${journey_id}/duplicate`, {
+    const res = await fetch(window.journey_details_js.rest_endpoint + `journeys/${journey_id}/duplicate`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-WP-Nonce': window.wpApiShare.nonce,
       },
-    }).then((res) => res.json()).then((json) => window.location.href = `${journeysBaseUrl}${json}/`);
+    });
+    const json = await res.json();
+    if (!res.ok || typeof json !== 'number') {
+        showError(json.message || 'Failed to duplicate journey', 'journey-detail-error');
+        return;
+    }
+    window.location.href = `${journeysBaseUrl}${json}/`;
 }
 
 function openActionsMenu(event, stageId) {
@@ -621,7 +636,7 @@ function openActionsMenu(event, stageId) {
 
     menu.setAttribute('title', stage.name);
     menu.dispatchEvent(new Event('open'));
-    currentStageId = stage.ID;
+    sheetStageId = stage.ID;
 }
 
 function close_actions_menu() {
@@ -629,7 +644,7 @@ function close_actions_menu() {
     if (menu && menu.isOpen) {
         menu.classList.remove('open');
         menu.dispatchEvent(new Event('close'));
-        currentStageId = null;
+        sheetStageId = null;
     }
 }
 
@@ -757,6 +772,9 @@ function sync_stage_list() {
         const mobileRelatedField = document.getElementById(`mobile-related-${currentStageId}`);
         if (mobileRelatedField) mobileRelatedField.textContent = `${relatedCount}`;
 
+        const mobileIcon = activeForm.querySelector('stage-count-icon') || [];
+        if (mobileIcon) mobileIcon.textContent = `0`;
+
         stages = stages.map(stage => {
             if (stage.ID == currentStageId) {
                 const newStage = { ...stage };
@@ -800,12 +818,27 @@ function render_new_stage(stageId, payload) {
     const attachmentsCount = Array.isArray(payload.attachments) ? payload.attachments.length : 0;
     const relatedCount = Array.isArray(payload.related_fields) ? payload.related_fields.length : 0;
 
-    const fieldsEl = clone.querySelector('.stage-fields');
+    const fieldsEl = clone.querySelector('#desktop-fields');
     fieldsEl.id = `desktop-fields-${stageId}`;
     fieldsEl.textContent = `Links: ${linksCount} Attachments: ${attachmentsCount} Related Fields: ${relatedCount}`;
 
+    const mobileLinksField = clone.querySelector('#mobile-links');
+    mobileLinksField.id = `mobile-links-${stageId}`;
+    mobileLinksField.textContent = `${linksCount}`;
+    const mobileAttachmentsField = clone.querySelector('#mobile-attachments');
+    mobileAttachmentsField.id = `mobile-attachments-${stageId}`;
+    mobileAttachmentsField.textContent = `${attachmentsCount}`;
+    const mobileRelatedField = clone.querySelector('#mobile-related');
+    mobileRelatedField.id = `mobile-related-${stageId}`;
+    mobileRelatedField.textContent = `${relatedCount}`;
+
+    const mobileIcon = clone.querySelector('.stage-count-icon');
+    console.log(payload);
+    mobileIcon.textContent = `${payload.stage_order + 1}`;
+
     clone.querySelector('.edit-btn').setAttribute('onclick', `edit_stage(${stageId})`);
     clone.querySelector('.delete-btn').setAttribute('onclick', `delete_stage(${stageId})`);
+    clone.querySelector('.stage-menu').setAttribute('onclick', `openActionsMenu(event, ${stageId})`);
 
     document.getElementById('stage-list').appendChild(clone);
 
