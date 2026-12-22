@@ -17,6 +17,8 @@ export class JourneysTable extends LitElement {
     open_menu_id: { type: Number, state: true },
     draft_sort: { type: String, state: true },
     draft_filter: { type: Object, state: true },
+    toast_message: { type: String, state: true },
+    toast_journey_id: { type: Number, state: true },
     import_data: { type: Object, state: true },
     error_message: { type: String, state: true },
     importing: { type: Boolean, state: true },
@@ -36,6 +38,9 @@ export class JourneysTable extends LitElement {
     this.open_menu_id = null;
     this.draft_filter = {};
     this.draft_sort = '';
+    this.toast_message = '';
+    this.toast_journey_id = null;
+    this.toast_timeout = null;
     this.error_message = '';
     this.importing = false;
     this.import_tab = 'preset';
@@ -385,15 +390,39 @@ export class JourneysTable extends LitElement {
     window.location.href = window.journeys_table.base_url + journey_id;
   }
 
-  async duplicateJourney(e, journey_id) {
+  async duplicateJourney(e, journey_id, journey_name = '') {
     e.stopPropagation();
-    await fetch(window.journeys_table.rest_endpoint + `journeys/${journey_id}/duplicate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-WP-Nonce': window.wpApiShare.nonce,
-      },
-    }).then((res) => res.json()).then(() => this.getJourneys(this.search, this.sort, this.search_filter));
+    try {
+      const response = await fetch(
+        window.journeys_table.rest_endpoint + `journeys/${journey_id}/duplicate`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-WP-Nonce': window.wpApiShare.nonce,
+          },
+        }
+      );
+
+      if (response.ok) {
+        const newJourneyId = await response.json();
+        const message = journey_name
+          ? (this.translations.journey_duplicated || 'Copy of %s created').replace('%s', () => `"${journey_name}"`)
+          : this.translations.journey_duplicated_fallback || 'Journey duplicated';
+        this.showToast(message, {
+          journeyId: newJourneyId,
+        });
+
+        try {
+          await this.getJourneys(this.search, this.sort, this.search_filter);
+        } catch (error) {
+          console.error('Failed to refresh journeys after duplication:', error);
+          this.loading = false;
+        }
+      }
+    } catch (error) {
+      console.error('Duplicate Journey error:', error);
+    }
   }
 
   deleteJourney(e, journey_id) {
@@ -481,7 +510,7 @@ export class JourneysTable extends LitElement {
   }
 
   async confirmDelete() {
-    if (!this.deleting_id) return;
+    if (!this.deleting_id) return false;
 
     const journey_id = this.deleting_id;
     this.cancelDelete();
@@ -495,14 +524,36 @@ export class JourneysTable extends LitElement {
         },
       });
 
-      if (response.ok) {
-        await this.getJourneys(this.search, this.sort, this.search_filter);
-      } else {
-        const errorData = await response.json();
+      if (!response.ok) {
+        let errorData;
+        try {
+          errorData = await response.json();
+        } catch {
+          errorData = response.statusText;
+        }
         console.error('Delete Journey failed:', errorData);
+        return false;
       }
+
+      await this.getJourneys(this.search, this.sort, this.search_filter);
+      return true;
     } catch (error) {
       console.error('Delete Journey network error:', error);
+      return false;
+    }
+  }
+
+  openJourney() {
+    if (!this.toast_journey_id) return;
+    window.location.href = window.journeys_table.base_url + this.toast_journey_id + '/';
+  }
+
+  async undoDuplication() {
+    if (!this.toast_journey_id) return;
+    this.deleting_id = this.toast_journey_id;
+    const deleted = await this.confirmDelete();
+    if (deleted) {
+      this.clearToast();
     }
   }
 
@@ -522,6 +573,21 @@ export class JourneysTable extends LitElement {
       ...this.expanded_list,
       [cell]: !this.expanded_list[cell]
     };
+  }
+
+  showToast(message, { journeyId = null, duration = 3000 } = {}) {
+    clearTimeout(this.toast_timeout);
+    this.toast_message = message;
+    this.toast_journey_id = journeyId;
+    this.toast_timeout = setTimeout(() => {
+      this.clearToast();
+    }, duration);
+  }
+
+  clearToast() {
+    clearTimeout(this.toast_timeout);
+    this.toast_message = '';
+    this.toast_journey_id = null;
   }
 
   render() {
@@ -562,6 +628,11 @@ export class JourneysTable extends LitElement {
     const orderedFields = this.getOrderedFields();
     const gridColumnsStyle = `grid-template-columns: repeat(${orderedFields.length}, minmax(0, 1fr)) max-content;`;
     let noJourneys = !this.loading && !this.search && !hasFilters && this.journeys.length === 0;
+
+    const headerLabels = {
+      journey_roles: this.translations.roles || 'Roles',
+      last_modified: this.translations.updated || 'Updated',
+    };
 
     return html`
         <div id="title-row">
@@ -622,8 +693,8 @@ export class JourneysTable extends LitElement {
           : ''}
         <br>
         <div class="journeys-table-div" style="overflow: auto;">
-          <div id="journeys-table" class="grid-table sortable" role="table">
-              <div class="grid-header" style="${gridColumnsStyle}" role="row">
+          <div id="journeys-table" style="${gridColumnsStyle}" class="grid-table sortable" role="table">
+              <div class="grid-header" role="row">
                   ${orderedFields.map((key) => {
                     let field = window.journeys_table.fields[key];
                     return html`<div
@@ -634,10 +705,10 @@ export class JourneysTable extends LitElement {
                       data-type="${field.type}"
                       role="columnheader"
                     >
-                      ${field.label || field.name}
+                      ${headerLabels[key] || field.name}
                     </div>`;
                   })}
-                  <div class="grid-th actions-header" role="columnheader">Actions</div>
+                  <div class="grid-th actions-header desktop-only" role="columnheader">Actions</div>
               </div>
 
               ${
@@ -646,7 +717,6 @@ export class JourneysTable extends LitElement {
                       (journey) => html`
                         <div
                           class="grid-row journey-row"
-                          style="${gridColumnsStyle}"
                           data-journey="${journey.ID}"
                           @click="${(e) => this.run_edit(e, journey.ID)}"
                           role="row"
@@ -728,6 +798,9 @@ export class JourneysTable extends LitElement {
                                 let count = parseInt(cellContent) || 0;
                                 const template = count === 1 ? this.translations.stage_count : this.translations.stages_count;
                                 cellContent = (template || '').replace('%s', count);
+                              } else if (field.name === 'Name') {
+                                // bold the text for the name field
+                                cellContent = html`<strong>${cellContent}</strong>`;
                               }
 
                               let isEmpty = (value === undefined || value === null || value === '') || (Array.isArray(value) && value.length === 0);
@@ -753,13 +826,13 @@ export class JourneysTable extends LitElement {
                           }
                         </div>
                           <div class="grid-td journey-actions">
-                            <button class="icon-btn mobile-only" @click="${(e) => this.openActionsMenu(e, journey.ID)}">
+                            <button class="icon-btn mobile-actions" @click="${(e) => this.openActionsMenu(e, journey.ID)}">
                               <dt-icon icon="mdi:dots-vertical"></dt-icon>
                             </button>
 
-                            <button class="icon-btn mobile-hide" @click="${(e) => this.run_edit(e, journey.ID)}"><dt-icon icon="mdi:edit"></dt-icon></button>
-                            <button class="icon-btn mobile-hide" @click="${(e) => this.duplicateJourney(e, journey.ID)}"><dt-icon icon="mdi:content-duplicate"></dt-icon></button>
-                            <button class="icon-btn mobile-hide" @click="${(e) => this.deleteJourney(e, journey.ID)}"><dt-icon icon="mdi:delete"></dt-icon></button>
+                            <button class="icon-btn desktop-only" @click="${(e) => this.run_edit(e, journey.ID)}"><dt-icon icon="mdi:edit"></dt-icon></button>
+                            <button class="icon-btn desktop-only" @click="${(e) => this.duplicateJourney(e, journey.ID, journey.name)}"><dt-icon icon="mdi:content-duplicate"></dt-icon></button>
+                            <button class="icon-btn desktop-only" @click="${(e) => this.deleteJourney(e, journey.ID)}"><dt-icon icon="mdi:delete"></dt-icon></button>
                           </div>
                         </div>
                       `
@@ -767,6 +840,35 @@ export class JourneysTable extends LitElement {
                   : html`<div class="grid-row"><div class="grid-td" style="grid-column: 1 / -1">No journeys found.</div></div>`
               }
           </div>
+        </div>
+        <div
+          id="toast"
+          class="toast"
+          role="status"
+          aria-live="polite"
+          data-state="${this.toast_message ? 'visible' : 'empty'}"
+        >
+          ${this.toast_message
+            ? html`
+                <span>${this.toast_message}</span>
+                <button
+                  type="button"
+                  class="toast-btn"
+                  aria-label="${this.translations.open}"
+                  @click="${this.openJourney}"
+                >
+                  ${this.translations.open || 'Open'}
+                </button>
+                <button
+                  type="button"
+                  class="toast-btn"
+                  aria-label="${this.translations.undo}"
+                  @click="${this.undoDuplication}"
+                >
+                  ${this.translations.undo || 'Undo'}
+                </button>
+              `
+            : ''}
         </div>
           <dt-modal
           id="actions-sheet"
@@ -796,7 +898,7 @@ export class JourneysTable extends LitElement {
                     @click="${(e) => {
                       const id = activeJourney.ID;
                       this.closeActionsSheet();
-                      this.duplicateJourney(e, id);
+                      this.duplicateJourney(e, id, activeJourney.name);
                     }}"
                   >
                     <dt-icon icon="mdi:content-duplicate"></dt-icon>
@@ -1032,20 +1134,17 @@ export class JourneysTable extends LitElement {
     return [
       css`
         .grid-table {
-          font-family: arial,
-          sans-serif;
+          font-family: arial, sans-serif;
+          display: grid;
           width: 100%;
           min-width: 600px;
         }
-        
-        .grid-header {
-          display: grid;
-          border-bottom: 2px solid #dddddd;
-        }
 
+        .grid-header,
         .grid-row {
           display: grid;
-          border-bottom: 1px solid #dddddd;
+          grid-template-columns: subgrid;
+          grid-column: 1 / -1;
         }
 
         .grid-row:nth-child(odd) {
@@ -1087,6 +1186,10 @@ export class JourneysTable extends LitElement {
         .sortable .sorting_asc { background-image: var(--sort-asc); }
 
         .mobile-only {
+          display: none;
+        }
+
+        .mobile-actions {
           display: none;
         }
 
@@ -1199,6 +1302,127 @@ export class JourneysTable extends LitElement {
           display: none;
         }
 
+        .toast {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+          width: max-content;
+          max-width: min(60ch, calc(100vw - 2rem));
+          position: fixed;
+          bottom: 2rem;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 1000;
+          margin: 0;
+          padding: 1rem;
+          background-color: #1e293b;
+          color: #ffffff;
+          border-radius: 6px;
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+          box-sizing: border-box;
+          transition:
+            opacity 300ms ease 200ms,
+            transform 500ms cubic-bezier(0.5, 0.05, 0.2, 1.5) 200ms;
+
+          &[data-state='empty'] {
+            opacity: 0;
+            transform: translate(-50%, 0.25em);
+            transition: none;
+            padding: 0;
+            pointer-events: none;
+            z-index: -1;
+          }
+        }
+
+        .toast-btn {
+          background: none;
+          border: none;
+          padding: 0.2rem 0.4rem;
+          color: #93c5fd;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .toast-btn:hover {
+          text-decoration: underline;
+        }
+
+        @media screen and (max-width: 48em) {
+          .mobile-actions {
+            display: inline;
+          }
+
+          .desktop-only {
+            display: none;
+          }
+
+          .journey-actions {
+            position: relative;
+            justify-content: flex-end;
+            align-items: center;
+          }
+
+          .icon-btn {
+            transform: scale(2);
+            padding: 0.3em 0.5em;
+          }
+
+          .sheet-content {
+            display: flex;
+            flex-direction: column;
+            min-width: calc(100vw - 2rem);
+            padding-block: 0.5rem;
+            max-height: 75dvh;
+            box-sizing: border-box;
+            overflow: hidden;
+          }
+          .filter-sheet .sheet-content {
+            max-height: calc(70dvh - 5rem);
+          }
+          .sheet-actions { padding: 0.5rem 0; }
+          .sheet-danger-zone {
+            flex: 1 1 auto;
+            display: flex;
+            flex-direction: row;
+          }
+
+          .sheet-filter-actions {
+            display: flex;
+            padding: 8px 0 0;
+            flex-direction: row;
+          }
+
+          .sheet-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+            padding: 14px 20px;
+            background: none;
+            border: none;
+            border-radius: 0;
+            color: #1e293b;
+            font-size: 15px;
+            text-align: left;
+            cursor: pointer;
+          }
+
+          .sheet-item:active,
+          .sheet-item:hover {
+            background-color: #f1f5f9;
+          }
+
+          .sheet-item dt-icon {
+            font-size: 20px;
+            color: #475569;
+          }
+
+          .sheet-delete,
+          .sheet-delete dt-icon {
+            color: #d93025;
+          }
+        }
+
         @media screen and (max-width: 39.9375em) {
           .grid-table {
             min-width: unset;
@@ -1267,17 +1491,6 @@ export class JourneysTable extends LitElement {
 
           .mobile-hide {
             display: none;
-          }
-
-          .journey-actions {
-            position: relative;
-            justify-content: flex-end;
-            align-items: center;
-          }
-
-          .icon-btn {
-            transform: scale(2);
-            padding: 0.3em 0.5em;
           }
 
           .sheet-content {

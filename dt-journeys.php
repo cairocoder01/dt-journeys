@@ -9,6 +9,7 @@
  * Author URI: https://github.com/DiscipleTools
  * GitHub Plugin URI: https://github.com/cairocoder01/dt-journeys
  * Requires at least: 4.7.0
+ * Requires PHP: 8.2
  * (Requires 4.7+ because of the integration of the REST API at 4.7 and the security requirements of this milestone version.)
  * Tested up to: 5.6
  *
@@ -298,7 +299,10 @@ class Dt_Journeys {
                     'delete' => __( 'Delete', 'disciple_tools' ),
                     'updated' => __( 'Updated', 'disciple_tools' ),
                     'open' => __( 'Open', 'disciple_tools' ),
+                    'undo' => __( 'Undo', 'disciple_tools' ),
                     'duplicate' => __( 'Duplicate', 'disciple_tools' ),
+                    'journey_duplicated' => __( 'Copy of %s created', 'disciple_tools' ),
+                    'journey_duplicated_fallback' => __( 'Journey duplicated', 'disciple_tools' ),
                     'filter_title' => __( 'Filter', 'disciple_tools' ),
                     'sort_by' => __( 'Sort by', 'disciple_tools' ),
                     'category' => __( 'Category', 'disciple_tools' ),
