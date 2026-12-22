@@ -21,7 +21,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install PHP
-        uses: shivammathur/setup-php@master
+        uses: shivammathur/setup-php@v2
         with:
           php-version: "7.4"
 
