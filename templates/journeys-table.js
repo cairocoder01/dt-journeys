@@ -644,7 +644,7 @@ export class JourneysTable extends LitElement {
               ? ''
               : html`
             <div id="create-button">
-            <button class="button button-import" @click="${this.run_import}">${this.translations.import_journeys}</button>
+              <button class="button button-import desktop-only" @click="${this.run_import}">${this.translations.import_journeys}</button>
               <button class="button" @click="${this.run_create}">${this.translations.create_journey}</button>
             </div>
             ` }
