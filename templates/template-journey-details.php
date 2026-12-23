@@ -149,7 +149,7 @@ get_header();
         </button>
         <button class="mobile-button" data-view="stages">
             <span><?php esc_html_e( 'Stages', 'disciple_tools' ); ?></span>
-            <span class="stage-count-icon"><?php echo esc_html( count( $stages ) ); ?></span>
+            <span class="stage-count-icon" id="stage-count"><?php echo esc_html( count( $stages ) ); ?></span>
         </button>
     </div>
     <div class="slider-viewport">
@@ -960,27 +960,32 @@ get_header();
             margin: 0;
         }
 
-        .actions-sheet {
+        .sheet-content {
+            display: flex;
+            flex-direction: column;
+            min-width: calc(100vw - 2rem);
+            padding-block: 0.5rem;
+            max-height: 75dvh;
             box-sizing: border-box;
-            width: 100vw;
-            max-width: 100vw;
-            left: 0;
-            right: 0;
-            overflow-x: hidden;
-        }
-
-        .actions-sheet .sheet-content {
-            box-sizing: border-box;
-            overflow-x: hidden;
-        }
-
-        .sheet-danger-zone {
+            overflow: hidden;
+          }
+          .filter-sheet .sheet-content {
+            max-height: calc(70dvh - 5rem);
+          }
+          .sheet-actions { padding: 0.5rem 0; }
+          .sheet-danger-zone {
             flex: 1 1 auto;
             display: flex;
             flex-direction: row;
-        }
+          }
 
-        .sheet-item {
+          .sheet-filter-actions {
+            display: flex;
+            padding: 8px 0 0;
+            flex-direction: row;
+          }
+
+          .sheet-item {
             display: flex;
             align-items: center;
             gap: 14px;
@@ -993,22 +998,22 @@ get_header();
             font-size: 15px;
             text-align: left;
             cursor: pointer;
-        }
+          }
 
-        .sheet-item:active,
-        .sheet-item:hover {
+          .sheet-item:active,
+          .sheet-item:hover {
             background-color: #f1f5f9;
-        }
+          }
 
-        .sheet-item dt-icon {
+          .sheet-item dt-icon {
             font-size: 20px;
             color: #475569;
-        }
+          }
 
-        .sheet-delete,
-        .sheet-delete dt-icon {
+          .sheet-delete,
+          .sheet-delete dt-icon {
             color: #d93025;
-        }
+          }
     }
 
     .dialog-content {
@@ -1069,7 +1074,6 @@ get_header();
     class="actions-sheet"
     bottom
     hidebutton
-    title=<?php esc_html( 'Stage Actions', 'disciple_tools' ); ?>
 >
     <div slot="content" class="sheet-content">
         <button

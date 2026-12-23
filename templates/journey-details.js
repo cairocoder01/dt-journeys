@@ -49,8 +49,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 renderStageLoadingIcon(draggedStageId);
 
-                const el = document.getElementById('stage-list');
-                const updatedRows = refreshStageNumbers(el);
+                const updatedRows = refreshStageNumbers();
                 const stageOrder = updatedRows.map((item, index) => ({
                     id: item.getAttribute('data-id'),
                     order: index + 1,
@@ -207,7 +206,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const prevStage = rows[itemIndex - 1];
             el.insertBefore(currentStage, prevStage);
 
-            const updatedRows = refreshStageNumbers(el);
+            const updatedRows = refreshStageNumbers();
             const stageOrder = updatedRows.map((item, index) => ({
                 id: item.getAttribute('data-id'),
                 order: index + 1,
@@ -228,7 +227,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const nextStage = rows[itemIndex + 1];
             el.insertBefore(currentStage, nextStage.nextSibling);
 
-            const updatedRows = refreshStageNumbers(el);
+            const updatedRows = refreshStageNumbers();
             const stageOrder = updatedRows.map((item, index) => ({
                 id: item.getAttribute('data-id'),
                 order: index + 1,
@@ -267,7 +266,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
 });
 
-function refreshStageNumbers(list) {
+function refreshStageNumbers() {
+    const list = document.getElementById('stage-list')
     const rows = Array.from(list.querySelectorAll('li[data-id]'));
     rows.forEach((row, index) => {
         const icon = row.querySelector('.stage-number');
@@ -275,6 +275,8 @@ function refreshStageNumbers(list) {
             icon.textContent = index + 1;
         }
     });
+    const stageCountIcon = document.getElementById('stage-count');
+    stageCountIcon.textContent = rows.length;
     return rows;
 }
 
@@ -369,7 +371,10 @@ async function save_stage(event) {
         payload.ID = currentStageId;
     } else {
         let nextStageOrder = 0;
-        nextStageOrder = stages.length;
+        if (stages && stages.length > 0) {
+            const currentOrders = stages.map(stage => parseInt(stage.stage_order || 0));
+            nextStageOrder = Math.max(...currentOrders) + 1;
+        }
         payload['stage_order'] = nextStageOrder;
     }
 
@@ -425,6 +430,7 @@ async function save_stage(event) {
     } else {
         close_edit(isUpdating);
     }
+    refreshStageNumbers();
 }
 
 function edit_stage(stage_id) {
@@ -561,8 +567,7 @@ function delete_stage(stage_id) {
                 }
             }
 
-            const el = document.getElementById('stage-list');
-            refreshStageNumbers(el);
+            refreshStageNumbers();
             toggleEmptyStageText();
         }
     });
@@ -833,7 +838,6 @@ function render_new_stage(stageId, payload) {
     mobileRelatedField.textContent = `${relatedCount}`;
 
     const mobileIcon = clone.querySelector('.stage-count-icon');
-    console.log(payload);
     mobileIcon.textContent = `${payload.stage_order + 1}`;
 
     clone.querySelector('.edit-btn').setAttribute('onclick', `edit_stage(${stageId})`);
